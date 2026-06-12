@@ -1,0 +1,309 @@
+<!-- templates/labs.html -->
+{% extends 'base.html' %}
+
+{% block content %}
+{% if request.path != '/dashboard/' %}
+        <a href="{% url 'dashboard' %}" class="back-btn" title="Back to Dashboard">←</a>
+    {% endif %}
+<div class="container">
+    <div class="header">
+        <h2>Your Labs</h2>
+        <button id="addLabBtn" class="btn-add">Add Lab</button>
+    </div>
+
+    <!-- Labs Table -->
+    <table id="labsTable" class="styled-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Lab Name</th>
+                <th>Location</th>
+                <th>Admin</th>
+                <th>Created On</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="labsTableBody"></tbody>
+    </table>
+</div>
+
+<!-- Add Lab Popup -->
+<div id="addLabPopup" class="popup-overlay">
+    <div class="popup-content">
+        <h3>Add New Lab</h3>
+        <form id="createLabForm">
+            <label for="labName">Lab Name:</label>
+            <input type="text" id="labName" name="labName" required>
+
+            <label for="labLocation">Location:</label>
+            <input type="text" id="labLocation" name="labLocation" required>
+
+            <div class="popup-buttons">
+                <button type="submit">Add</button>
+                <button type="button" onclick="closeAddLabPopup()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Lab Popup -->
+<div id="editLabPopup" class="popup-overlay">
+    <div class="popup-content">
+        <h3>Edit Lab</h3>
+        <form id="editLabForm">
+            <input type="hidden" id="editLabId">
+
+            <label for="editLabName">Lab Name:</label>
+            <input type="text" id="editLabName" required>
+
+            <label for="editLabLocation">Location:</label>
+            <input type="text" id="editLabLocation" required>
+
+            <div class="popup-buttons">
+                <button type="submit">Update</button>
+                <button type="button" onclick="closeEditPopup()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+/* Header & Add Button */
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.btn-add {
+    background-color: #3399ff;
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.btn-add:hover {
+    background-color: #0073e6;
+}
+
+/* ====== Popup Overlay Styling ====== */
+.popup-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: none; /* Hidden by default */
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+/* ====== Popup Content Box ====== */
+.popup-content {
+    background: #fff;
+    padding: 20px;
+    border-radius: 12px;
+    width: 400px;
+    max-width: 90%;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    text-align: left;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+/* ====== Smooth Fade Effect ====== */
+@keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.9); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+/* ====== Popup Buttons ====== */
+.popup-buttons {
+    margin-top: 15px;
+    display: flex;
+    justify-content: space-between;
+}
+
+.popup-buttons button {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+.popup-buttons button:hover {
+    background-color: #0056b3;
+}
+</style>
+
+<script>
+/* --- Add Lab Popup --- */
+document.getElementById('addLabBtn').addEventListener('click', function() {
+    document.getElementById('addLabPopup').style.display = 'flex';
+});
+function closeAddLabPopup() {
+    document.getElementById('addLabPopup').style.display = 'none';
+}
+
+/* --- Fetch and render labs into table --- */
+async function fetchLabs() {
+    try {
+        const res = await fetch('/labs/', { cache: 'no-store' });
+        if (!res.ok) return console.error('fetchLabs: server error', res.status);
+
+        const labs = await res.json();
+        const tbody = document.getElementById('labsTableBody');
+        tbody.innerHTML = '';
+
+        labs.forEach(lab => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${lab.id || ''}</td>
+                <td>${escapeHtml(lab.name || '')}</td>
+                <td>${escapeHtml(lab.location || '')}</td>
+                <td>${escapeHtml(lab['owner__username'] || '—')}</td>
+                <td>${lab.created_at ? new Date(lab.created_at).toLocaleString() : ''}</td>
+                <td>
+                    <button class="btn-edit"
+                        data-id="${lab.id || ''}"
+                        data-name="${escapeAttr(lab.name || '')}"
+                        data-location="${escapeAttr(lab.location || '')}">
+                        Edit
+                    </button>
+                    <button class="btn-delete" data-id="${lab.id || ''}">Delete</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (err) {
+        console.error('Error fetching labs:', err);
+    }
+}
+
+/* --- Create Lab --- */
+document.getElementById('createLabForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const name = document.getElementById('labName').value.trim();
+    const location = document.getElementById('labLocation').value.trim();
+    if (!name || !location) return alert('Name and location required');
+
+    try {
+        const res = await fetch('/labs/create/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, location })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            closeAddLabPopup();
+            document.getElementById('createLabForm').reset();
+            await fetchLabs();
+        } else {
+            alert(data.error || 'Create failed');
+        }
+    } catch (err) {
+        console.error('Create lab error:', err);
+        alert('Error connecting to server.');
+    }
+});
+
+/* --- Edit Lab --- */
+function openEditPopup(id, name, location) {
+    document.getElementById('editLabId').value = id;
+    document.getElementById('editLabName').value = name;
+    document.getElementById('editLabLocation').value = location;
+    document.getElementById('editLabPopup').style.display = 'flex';
+}
+function closeEditPopup() {
+    document.getElementById('editLabPopup').style.display = 'none';
+}
+document.getElementById('editLabForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const id = document.getElementById('editLabId').value;
+    const name = document.getElementById('editLabName').value.trim();
+    const location = document.getElementById('editLabLocation').value.trim();
+
+    if (!id) return alert('Edit error: missing id');
+
+    try {
+        const res = await fetch(`/labs/${id}/update/`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, location })
+        });
+        if (res.ok) {
+            closeEditPopup();
+            await fetchLabs();
+        } else {
+            const data = await res.json().catch(()=>({error:'Unknown'}));
+            alert(data.error || 'Failed to update lab');
+        }
+    } catch (err) {
+        console.error('Update error:', err);
+        alert('Error updating lab.');
+    }
+});
+
+/* --- Delete Lab --- */
+async function performDeleteLab(labId) {
+    try {
+        const res = await fetch(`/labs/${labId}/delete/`, { method: 'DELETE' });
+        const data = await res.json().catch(()=>({}));
+        if (res.ok) {
+            alert(data.message || 'Deleted');
+            await fetchLabs();
+        } else {
+            alert(data.error || 'Delete failed');
+            await fetchLabs();
+        }
+    } catch (err) {
+        console.error('Delete error:', err);
+        alert('Error connecting to server.');
+    }
+}
+
+/* --- Event delegation for edit/delete buttons --- */
+document.addEventListener('click', function(e) {
+    const target = e.target;
+    if (!target.classList) return;
+
+    if (target.classList.contains('btn-edit')) {
+        const id = target.dataset.id;
+        const name = target.dataset.name || '';
+        const location = target.dataset.location || '';
+        openEditPopup(id, name, location);
+        return;
+    }
+    if (target.classList.contains('btn-delete')) {
+        const id = target.dataset.id;
+        if (!confirm('Are you sure you want to delete this lab?')) return;
+        performDeleteLab(id);
+        return;
+    }
+});
+
+/* --- Utilities --- */
+function escapeAttr(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function escapeHtml(s) {
+    if (s === null || s === undefined) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+}
+
+/* --- Initial load --- */
+fetchLabs();
+</script>
+
+{% endblock %}

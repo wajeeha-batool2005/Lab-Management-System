@@ -1,0 +1,291 @@
+{% extends 'base.html' %}
+
+{% block content %}
+{% if request.path != '/dashboard/' %}
+        <a href="{% url 'dashboard' %}" class="back-btn" title="Back to Dashboard">←</a>
+    {% endif %}
+<div class="main-content container">
+    <div class="table-header">
+        <h2 class="table-title">Your Staff</h2>
+        <button id="addStaffBtn" class="btn-add">Add Staff</button>
+    </div>
+
+    <table class="styled-table" id="staffTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Full Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Role</th>
+                <th>Labs</th>
+                <th>Created On</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="staffTableBody"></tbody>
+    </table>
+</div>
+
+<!-- Add Staff Popup -->
+<div id="addStaffPopup" class="popup-overlay">
+    <div class="popup-content">
+        <h3>Add Staff</h3>
+        <form id="createStaffForm">
+            <label for="full_name">Full Name:</label>
+            <input type="text" id="full_name" required>
+
+            <label for="email">Email:</label>
+            <input type="email" id="email" required>
+
+            <label for="phone">Phone:</label>
+            <input type="text" id="phone">
+
+            <label for="role">Role:</label>
+            <select id="role">
+                <option value="incharge">Incharge</option>
+                <option value="technician">Technician</option>
+                <option value="assistant" selected>Assistant</option>
+            </select>
+
+            <label for="labs">Assign Labs (Ctrl+Click for multiple):</label>
+            <select id="labs" multiple></select>
+
+            <div class="popup-buttons">
+                <button type="submit">Add Staff</button>
+                <button type="button" onclick="closeAddPopup()">Cancel</button>
+            </div>
+        </form>
+        <p id="createStaffMessage"></p>
+    </div>
+</div>
+
+<!-- Edit Staff Popup -->
+<div id="editStaffPopup" class="popup-overlay">
+    <div class="popup-content">
+        <h3>Edit Staff</h3>
+        <form id="editStaffForm">
+            <input type="hidden" id="editStaffId">
+
+            <label for="editFullName">Full Name:</label>
+            <input type="text" id="editFullName" required>
+
+            <label for="editEmail">Email:</label>
+            <input type="email" id="editEmail" required>
+
+            <label for="editPhone">Phone:</label>
+            <input type="text" id="editPhone">
+
+            <label for="editRole">Role:</label>
+            <select id="editRole">
+                <option value="incharge">Incharge</option>
+                <option value="technician">Technician</option>
+                <option value="assistant">Assistant</option>
+            </select>
+
+            <label for="editLabs">Assign Labs (Ctrl+Click for multiple):</label>
+            <select id="editLabs" multiple></select>
+
+            <div class="popup-buttons">
+                <button type="submit">Save Changes</button>
+                <button type="button" onclick="closeEditPopup()">Cancel</button>
+            </div>
+        </form>
+        <p id="editStaffMessage"></p>
+    </div>
+</div>
+
+<style>
+/* Buttons & table header */
+.table-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+.table-title { color: #003366; font-weight: bold; }
+.btn-add {
+    padding: 10px 18px;
+    background-color: #3399ff;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.btn-add:hover { background-color: #0073e6; }
+
+/* Popup */
+.popup-overlay {
+    position: fixed;
+    top:0; left:0;
+    width:100%; height:100%;
+    background: rgba(0,0,0,0.5);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+.popup-content {
+    background: #fff;
+    padding: 25px;
+    border-radius: 12px;
+    width: 400px;
+    max-width: 90%;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+}
+.popup-buttons {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 15px;
+}
+.popup-buttons button {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+.popup-buttons button:hover { background-color: #0056b3; }
+</style>
+
+<script>
+async function fetchLabsOptions(selectId='labs') {
+    const res = await fetch('/labs/');
+    const labs = await res.json();
+    const select = document.getElementById(selectId);
+    select.innerHTML = '';
+    labs.forEach(lab => {
+        const opt = document.createElement('option');
+        opt.value = lab.id;
+        opt.text = lab.name;
+        select.appendChild(opt);
+    });
+}
+
+function openAddPopup(){ document.getElementById('addStaffPopup').style.display='flex'; }
+function closeAddPopup(){ 
+    document.getElementById('addStaffPopup').style.display='none'; 
+    document.getElementById('createStaffForm').reset();
+    document.getElementById('createStaffMessage').innerText='';
+}
+
+function openEditPopup(id, full_name, email, phone, role, labs){
+    document.getElementById('editStaffId').value = id;
+    document.getElementById('editFullName').value = full_name;
+    document.getElementById('editEmail').value = email;
+    document.getElementById('editPhone').value = phone;
+    document.getElementById('editRole').value = role;
+
+    const select = document.getElementById('editLabs');
+    Array.from(select.options).forEach(o => o.selected = labs.includes(parseInt(o.value)));
+
+    document.getElementById('editStaffPopup').style.display = 'flex';
+}
+function closeEditPopup(){ 
+    document.getElementById('editStaffPopup').style.display='none'; 
+    document.getElementById('editStaffMessage').innerText='';
+}
+
+// Escape helpers
+function escapeHtml(s){ return s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escapeAttr(s){ return s==null?'':String(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+// ---------- Fetch staff ----------
+async function fetchStaff(){
+    try{
+        // const res = await fetch('/staff/', {cache:'no-store'});
+        const res = await fetch('/staff/?t=' + new Date().getTime(), { cache: 'no-store' });
+        const staffList = await res.json();
+        const tbody = document.getElementById('staffTableBody');
+        tbody.innerHTML='';
+        staffList.forEach(s=>{
+            const labNames = Array.isArray(s.labs)?s.labs.map(l=>l.name).join(', '):'—';
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${s.id||''}</td>
+                <td>${escapeHtml(s.full_name)}</td>
+                <td>${escapeHtml(s.email)}</td>
+                <td>${escapeHtml(s.phone||'')}</td>
+                <td>${escapeHtml(s.role||'')}</td>
+                <td>${labNames}</td>
+                <td>${s.created_at?new Date(s.created_at).toLocaleString():''}</td>
+                <td>
+                    <button class="btn-edit" data-id="${s.id}" data-full_name="${escapeAttr(s.full_name)}"
+                        data-email="${escapeAttr(s.email)}" data-phone="${escapeAttr(s.phone)}"
+                        data-role="${escapeAttr(s.role)}" data-labs='${JSON.stringify(s.labs.map(l=>l.id))}'>Edit</button>
+                    <button class="btn-delete" data-id="${s.id}">Delete</button>
+                </td>`;
+            tbody.appendChild(tr);
+        });
+    }catch(err){ console.error(err); }
+}
+
+// ---------- Create Staff ----------
+document.getElementById('createStaffForm').addEventListener('submit', async e=>{
+    e.preventDefault();
+    const full_name = document.getElementById('full_name').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const role = document.getElementById('role').value;
+    const labs = Array.from(document.getElementById('labs').selectedOptions).map(o=>parseInt(o.value));
+
+    try{
+        const res = await fetch('/staff/create/',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({full_name,email,phone,role,labs})
+        });
+        const data = await res.json();
+        if(res.ok){ closeAddPopup(); fetchStaff(); } 
+        else { document.getElementById('createStaffMessage').innerText = data.error; }
+    }catch(err){ document.getElementById('createStaffMessage').innerText='Error connecting to server.'; }
+});
+
+// ---------- Edit Staff ----------
+document.getElementById('editStaffForm').addEventListener('submit', async e=>{
+    e.preventDefault();
+    const id = document.getElementById('editStaffId').value;
+    const full_name = document.getElementById('editFullName').value.trim();
+    const email = document.getElementById('editEmail').value.trim();
+    const phone = document.getElementById('editPhone').value.trim();
+    const role = document.getElementById('editRole').value;
+    const labs = Array.from(document.getElementById('editLabs').selectedOptions).map(o=>parseInt(o.value));
+
+    try{
+        const res = await fetch(`/staff/${id}/update/`,{
+            method:'PUT',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({full_name,email,phone,role,labs})
+        });
+        const data = await res.json();
+        if(res.ok){ closeEditPopup(); fetchStaff(); } 
+        else { document.getElementById('editStaffMessage').innerText = data.error || 'Update failed'; }
+    }catch(err){ document.getElementById('editStaffMessage').innerText = 'Error connecting to server.'; }
+});
+
+// ---------- Delete ----------
+async function performDeleteStaff(id){
+    if(!confirm('Are you sure you want to delete this staff?')) return;
+    const res = await fetch(`/staff/${id}/delete/`,{method:'DELETE'});
+    const data = await res.json();
+    if(res.ok) fetchStaff();
+    else alert(data.error || 'Delete failed');
+}
+
+// ---------- Event Delegation ----------
+document.addEventListener('click', function(e){
+    const t = e.target;
+    if(t.classList.contains('btn-edit')){
+        openEditPopup(t.dataset.id,t.dataset.full_name,t.dataset.email,t.dataset.phone,t.dataset.role,JSON.parse(t.dataset.labs));
+    }
+    if(t.classList.contains('btn-delete')) performDeleteStaff(t.dataset.id);
+});
+
+// ---------- Initial ----------
+document.getElementById('addStaffBtn').addEventListener('click', openAddPopup);
+fetchLabsOptions();
+fetchLabsOptions('editLabs');
+fetchStaff();
+</script>
+{% endblock %}
